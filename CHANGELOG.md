@@ -1,5 +1,17 @@
 # Changelog
 
+## [1.2.0](https://github.com/viru185/AutoTyper/compare/v1.1.0...v1.2.0) (2026-12-02)
+
+
+### Features
+
+* **typing:** type with key presses by default and pick the server's keyboard layout ([458fe78](https://github.com/viru185/AutoTyper/commit/458fe78c9115afd124dd50c0843f77cae1e734bb))
+
+
+### Bug Fixes
+
+* **gui:** stop fighting the user when resizing the window ([df75ff0](https://github.com/viru185/AutoTyper/commit/df75ff005f758b3f4a021bb23af490bce0c1b714))
+
 ## [1.1.0](https://github.com/viru185/AutoTyper/compare/v1.0.0...v1.1.0) (2026-11-26)
 
 
