@@ -33,6 +33,8 @@ const WIDTH: f32 = 400.0;
 /// Vertical inner margin of the central panel (top + bottom) plus a little slack.
 const PANEL_MARGIN: f32 = 18.0;
 const STATUS_HEIGHT: f32 = 18.0;
+/// How many frames the window height is fitted after start-up or toggling the settings.
+const FIT_FRAMES: u8 = 2;
 
 /// Opens the window and blocks until it is closed. Returns the process exit code.
 pub fn run(settings: Settings) -> i32 {
@@ -124,6 +126,8 @@ struct AutoTyperApp {
     text: String,
     show_text: bool,
     show_settings: bool,
+    /// Frames left in which to fit the window height to the content.
+    fit_frames: u8,
     job: Option<RunningJob>,
     status: String,
     status_is_error: bool,
@@ -148,6 +152,7 @@ impl AutoTyperApp {
             text: String::new(),
             show_text: false,
             show_settings: false,
+            fit_frames: FIT_FRAMES,
             job: None,
             status: "Ready".into(),
             status_is_error: false,
@@ -450,6 +455,7 @@ impl AutoTyperApp {
             ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
                 if toggle(ui, self.show_settings, Icon::Gear, "Settings").clicked() {
                     self.show_settings = !self.show_settings;
+                    self.fit_frames = FIT_FRAMES;
                 }
                 if toggle(ui, self.settings.always_on_top, Icon::Pin, "Keep on top").clicked() {
                     self.settings.always_on_top = !self.settings.always_on_top;
@@ -528,12 +534,16 @@ impl AutoTyperApp {
                             .text(format!("{done} / {total} · Esc stops")),
                     );
                 } else {
+                    // One line, so the window height never has to change; the full text is
+                    // in the tooltip.
                     let status = RichText::new(&self.status).small();
-                    ui.label(if self.status_is_error {
+                    let status = if self.status_is_error {
                         status.color(ui.visuals().warn_fg_color)
                     } else {
                         status.weak()
-                    });
+                    };
+                    ui.add(egui::Label::new(status).truncate())
+                        .on_hover_text(&self.status);
                 }
             },
         );
@@ -686,7 +696,10 @@ impl AutoTyperApp {
         });
     }
 
-    /// Keeps the window exactly as tall as its content (the width is up to the user).
+    /// Makes the window exactly as tall as its content (the width is up to the user).
+    ///
+    /// Only done right after start-up and after opening / closing the settings: resizing on
+    /// every frame fights the user's own drag, which made resizing stutter and freeze.
     fn fit_height(&self, ctx: &egui::Context, content_height: f32) {
         let (inner, minimized) = ctx.input(|i| (i.viewport().inner_rect, i.viewport().minimized));
         let Some(inner) = inner else { return };
@@ -726,7 +739,11 @@ impl eframe::App for AutoTyperApp {
                     .y
             })
             .inner;
-        self.fit_height(ui.ctx(), content_height);
+        if self.fit_frames > 0 {
+            // A couple of frames: the first layout pass can still be settling.
+            self.fit_frames -= 1;
+            self.fit_height(ui.ctx(), content_height);
+        }
     }
 
     fn on_exit(&mut self, _gl: Option<&eframe::glow::Context>) {
