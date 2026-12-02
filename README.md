@@ -24,8 +24,10 @@ window, one keystroke at a time, as if you typed it yourself.
 
 - **Single small executable**: about 4.5 MB on Windows (4 MB macOS, 8 MB Linux), no installer,
   no runtime, starts instantly.
-- **Two input methods**: *Unicode* (works over RDP, including the lock screen) and *key presses*
-  (scan codes with Shift/AltGr, for VM consoles and web gateways that ignore Unicode input).
+- **Types like a real keyboard**: key presses (scan codes with Shift/AltGr) by default, which
+  get through RDP hops, jump servers, VM consoles and web gateways. Unicode input is available too.
+- **Server keyboard layout**: pick the layout of the machine you type into (US / India, UK), so
+  `@ " # \ ~` come out right even when your PC uses a different layout.
 - **Safe by design**: stops on <kbd>Esc</kbd>, when the mouse moves or when another window takes
   the focus. Refuses to type into its own window. Never saves the text.
 - **Small, always-on-top window**: just the text and a Start button; settings stay out of sight
@@ -102,7 +104,7 @@ after a cancelled or failed run it stays, so you can try again.
 | clipboard | paste from the clipboard |
 | × | clear the text |
 | pin | keep the window on top (on by default) |
-| gear | settings: countdown, speed, input method, Enter after the text, tray icon, install |
+| gear | settings: countdown, speed, input method, server keyboard, Enter after the text, tray icon, install |
 
 ### Type the clipboard from anywhere
 
@@ -130,7 +132,8 @@ The tray process has no window and uses about 2 MB of private memory.
 autotyper                      open the window
 autotyper --clipboard          type the clipboard into the focused window, then exit
           -d, --delay <s>      wait first (default 2)
-          -m, --mode <mode>    unicode (default) or scancode
+          -m, --mode <mode>    scancode (key presses, default) or unicode
+          -l, --layout <name>  server keyboard: local (default), us (also India) or uk
           -s, --speed <ms>     pause between keystrokes (default 20)
               --enter          press Enter after the text
 autotyper --background         tray icon + global hotkey
@@ -141,16 +144,32 @@ autotyper --help | --version
 
 ## Which input method?
 
-| | Unicode (default) | Key presses (scan codes) |
+| | Key presses (default) | Unicode |
 |---|---|---|
-| Remote Desktop, including the lock screen | ✅ | ✅ (if both keyboard layouts match) |
-| VM consoles (Hyper-V, VMware, VirtualBox), KVM switches, browser-based gateways | ❌ often ignored | ✅ |
-| Characters not on your keyboard layout (é, €, emoji) | ✅ | falls back to Unicode |
-| Different keyboard layout on the remote machine | ✅ | ❌ wrong characters |
-| Caps Lock on | ✅ | ✅ (temporarily switched off) |
+| Remote Desktop, including the lock screen | ✅ | ✅ |
+| Server to server (RDP inside RDP, jump hosts), VM consoles, KVM switches, browser gateways | ✅ | ❌ often ignored |
+| Characters not on the keyboard layout (emoji, rare symbols) | sent as Unicode | ✅ |
+| Caps Lock on | ✅ (temporarily switched off) | ✅ |
 
-If a target misses or garbles characters, slow down (**Safe** = 60 ms per key) or switch the
-input method.
+### Server keyboard layout
+
+A key press only says *which key* was pressed; the machine that receives it decides which
+character that key means. If your PC and the server use different layouts, some characters
+come out swapped. For example, a UK laptop typing into a server with the Indian (or US) layout
+turns `@` into `"`, `"` into `@`, `#` into `\` and so on.
+
+Set **Server keyboard** in the settings (gear icon) to the server's layout:
+
+| Server keyboard | Use for |
+|---|---|
+| Same as this PC | servers with the same layout as your PC (default) |
+| US / India | US English and English (India) servers (same keys) |
+| UK | United Kingdom servers |
+
+The built-in layouts are checked against the Windows layout files in the tests.
+
+If a target misses or garbles characters, slow down (**Safe** = 60 ms per key), check the
+server keyboard, or switch the input method.
 
 ## Troubleshooting
 
@@ -158,7 +177,8 @@ input method.
   elevated windows. Run Auto Typer as administrator for those.
 - **Nothing is typed into the Remote Desktop sign-in screen**: click into the password field
   during the countdown; some sessions need a click to wake up first.
-- **Wrong characters**: the remote keyboard layout differs from yours. Use Unicode mode.
+- **Wrong characters** (`@` and `"` swapped, `#` typed as `\`, ...): the server's keyboard
+  layout differs from yours. Set **Server keyboard** to the server's layout.
 - **Typing stops on its own**: it stops when the mouse moves or another window takes the focus.
   Both can be turned off in the settings (gear icon).
 

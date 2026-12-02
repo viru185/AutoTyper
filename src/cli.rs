@@ -2,7 +2,7 @@
 
 use std::ffi::OsString;
 
-use crate::job::Mode;
+use crate::job::{Mode, ServerLayout};
 
 /// What the user asked for.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -29,6 +29,7 @@ pub enum Command {
 pub struct ClipboardArgs {
     pub delay_secs: Option<u32>,
     pub mode: Option<Mode>,
+    pub layout: Option<ServerLayout>,
     pub key_delay_ms: Option<u32>,
     pub enter: bool,
 }
@@ -46,7 +47,8 @@ With no options, opens the Auto Typer window.
 Options:
   -c, --clipboard        Type the clipboard into the focused window, then exit
   -d, --delay <SECONDS>  With --clipboard: wait this long first (default: 2)
-  -m, --mode <MODE>      With --clipboard: unicode (default) or scancode
+  -m, --mode <MODE>      With --clipboard: scancode (key presses, default) or unicode
+  -l, --layout <LAYOUT>  With --clipboard: server keyboard: local (default), us (also India), uk
   -s, --speed <MS>       With --clipboard: pause between keystrokes (default: 20)
       --enter            With --clipboard: press Enter after the text
       --background       Run in the tray, with the global hotkey
@@ -87,8 +89,15 @@ pub fn parse(args: impl IntoIterator<Item = OsString>) -> Result<Command, String
                 let value = value.to_string_lossy();
                 clip.mode =
                     Some(Mode::parse(&value).ok_or_else(|| {
-                        format!("invalid --mode '{value}': use unicode or scancode")
+                        format!("invalid --mode '{value}': use scancode or unicode")
                     })?);
+            }
+            Short('l') | Long("layout") => {
+                let value = parser.value().map_err(|e| e.to_string())?;
+                let value = value.to_string_lossy();
+                clip.layout = Some(ServerLayout::parse(&value).ok_or_else(|| {
+                    format!("invalid --layout '{value}': use local, us (also India) or uk")
+                })?);
             }
             Long("enter") => clip.enter = true,
             Long("background") => background = true,
@@ -107,7 +116,9 @@ pub fn parse(args: impl IntoIterator<Item = OsString>) -> Result<Command, String
         return Err("use only one of --clipboard, --background, --install, --uninstall".into());
     }
     if !clipboard && clip != ClipboardArgs::default() {
-        return Err("--delay, --mode, --speed and --enter only work with --clipboard".into());
+        return Err(
+            "--delay, --mode, --layout, --speed and --enter only work with --clipboard".into(),
+        );
     }
     if purge && !uninstall {
         return Err("--purge only works with --uninstall".into());
@@ -162,6 +173,8 @@ mod tests {
                 "-d",
                 "5",
                 "--mode=scancode",
+                "--layout",
+                "india",
                 "--speed",
                 "40",
                 "--enter"
@@ -169,6 +182,7 @@ mod tests {
             Ok(Command::TypeClipboard(ClipboardArgs {
                 delay_secs: Some(5),
                 mode: Some(Mode::Scancode),
+                layout: Some(ServerLayout::Us),
                 key_delay_ms: Some(40),
                 enter: true,
             }))
@@ -208,6 +222,8 @@ mod tests {
         assert!(p(&["--purge"]).is_err());
         assert!(p(&["--quiet"]).is_err());
         assert!(p(&["-c", "--mode", "morse"]).is_err());
+        assert!(p(&["-c", "--layout", "dvorak"]).is_err());
+        assert!(p(&["--layout", "us"]).is_err());
         assert!(p(&["-c", "--delay", "x"]).is_err());
         assert!(p(&["-c", "--delay", "999"]).is_err());
         assert!(p(&["--nope"]).is_err());
@@ -221,6 +237,7 @@ mod tests {
             "--clipboard",
             "--delay",
             "--mode",
+            "--layout",
             "--speed",
             "--enter",
             "--background",

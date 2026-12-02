@@ -37,6 +37,9 @@ pub fn options(settings: &Settings, args: &ClipboardArgs) -> Options {
     if let Some(mode) = args.mode {
         opts.mode = mode;
     }
+    if let Some(layout) = args.layout {
+        opts.layout = layout;
+    }
     if let Some(ms) = args.key_delay_ms {
         opts.key_delay = std::time::Duration::from_millis(u64::from(ms));
     }
@@ -67,7 +70,7 @@ mod tests {
     use std::time::Duration;
 
     use super::*;
-    use crate::job::Mode;
+    use crate::job::{Mode, ServerLayout};
 
     #[test]
     fn command_line_overrides_settings() {
@@ -76,13 +79,15 @@ mod tests {
             &settings,
             &ClipboardArgs {
                 delay_secs: Some(0),
-                mode: Some(Mode::Scancode),
+                mode: Some(Mode::Unicode),
+                layout: Some(ServerLayout::Us),
                 key_delay_ms: Some(5),
                 enter: true,
             },
         );
         assert_eq!(opts.countdown, Duration::ZERO);
-        assert_eq!(opts.mode, Mode::Scancode);
+        assert_eq!(opts.mode, Mode::Unicode);
+        assert_eq!(opts.layout, ServerLayout::Us);
         assert_eq!(opts.key_delay, Duration::from_millis(5));
         assert!(opts.press_enter);
 

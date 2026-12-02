@@ -3,6 +3,7 @@
 //! The platform-specific part is the [`Typist`] trait: Windows has its own `SendInput`
 //! backend; macOS and Linux use `enigo`.
 
+pub mod layouts;
 pub mod plan;
 
 #[cfg(any(target_os = "macos", target_os = "linux"))]
@@ -203,6 +204,7 @@ mod tests {
             countdown: Duration::from_millis(2500),
             key_delay: Duration::from_millis(10),
             mode: Mode::Unicode,
+            layout: crate::job::ServerLayout::Local,
             trim_trailing_newline: true,
             press_enter: false,
             abort_on_mouse_move: true,

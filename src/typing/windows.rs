@@ -39,10 +39,11 @@ use windows_sys::Win32::{
 
 use super::{
     Typist,
+    layouts::StaticLayout,
     plan::{self, KeyPress, Layout, Stroke},
 };
 use crate::{
-    job::{AbortReason, Mode, Options},
+    job::{AbortReason, Mode, Options, ServerLayout},
     text::Token,
 };
 
@@ -61,10 +62,12 @@ static CAPS_TOGGLED: AtomicBool = AtomicBool::new(false);
 
 pub struct WinTypist {
     mode: Mode,
+    server_layout: ServerLayout,
     abort_on_mouse_move: bool,
     abort_on_focus_change: bool,
     target: HWND,
-    layout: WinLayout,
+    /// Which key types which character: the server's layout, or the target window's.
+    layout: Box<dyn Layout>,
     start_cursor: POINT,
     cache: HashMap<char, Stroke>,
 }
@@ -74,10 +77,11 @@ impl WinTypist {
         install_panic_guard();
         WinTypist {
             mode: opts.mode,
+            server_layout: opts.layout,
             abort_on_mouse_move: opts.abort_on_mouse_move,
             abort_on_focus_change: opts.abort_on_focus_change,
             target: null_mut(),
-            layout: WinLayout { hkl: null_mut() },
+            layout: Box::new(WinLayout { hkl: null_mut() }),
             start_cursor: POINT { x: 0, y: 0 },
             cache: HashMap::new(),
         }
@@ -121,9 +125,13 @@ impl Typist for WinTypist {
         wait_for_modifiers_released();
 
         self.target = target;
-        // SAFETY: plain Win32 calls.
-        self.layout = WinLayout {
-            hkl: unsafe { GetKeyboardLayout(tid) },
+        self.layout = match StaticLayout::for_server(self.server_layout) {
+            // The server's layout differs from ours: pick keys for the server.
+            Some(table) => Box::new(table),
+            // SAFETY: plain Win32 call.
+            None => Box::new(WinLayout {
+                hkl: unsafe { GetKeyboardLayout(tid) },
+            }),
         };
         // SAFETY: valid out-pointer.
         unsafe { GetCursorPos(&mut self.start_cursor) };
@@ -141,9 +149,9 @@ impl Typist for WinTypist {
             Token::Char(c) => self
                 .cache
                 .entry(c)
-                .or_insert_with(|| plan::plan(token, self.mode, &self.layout))
+                .or_insert_with(|| plan::plan(token, self.mode, self.layout.as_ref()))
                 .clone(),
-            other => plan::plan(other, self.mode, &self.layout),
+            other => plan::plan(other, self.mode, self.layout.as_ref()),
         };
         match stroke {
             Stroke::Key(key) => press(key),
@@ -462,5 +470,43 @@ mod tests {
         let scan = layout.scan_for(vk_a);
         assert_ne!(scan, 0);
         assert_eq!(layout.char_for(vk_a, scan, true, false), Some('A'));
+    }
+
+    /// Pressing the keys from the built-in tables on the real Windows layout must type the
+    /// same characters. Checks every matching layout installed on the machine running the
+    /// tests (UK on a UK PC, US on the CI runners).
+    #[test]
+    fn built_in_tables_match_the_real_windows_layouts() {
+        use windows_sys::Win32::UI::Input::KeyboardAndMouse::{
+            GetKeyboardLayoutList, MAPVK_VSC_TO_VK_EX,
+        };
+
+        let mut list: [HKL; 32] = [null_mut(); 32];
+        // SAFETY: the buffer holds 32 entries.
+        let n = unsafe { GetKeyboardLayoutList(32, list.as_mut_ptr()) }.max(0) as usize;
+        let mut checked = vec![];
+        // (HKL of the plain layout, built-in table): US, English (India), UK.
+        for (id, server) in [
+            (0x0409_0409usize, ServerLayout::Us),
+            (0x4009_4009, ServerLayout::Us),
+            (0x0809_0809, ServerLayout::Uk),
+        ] {
+            let Some(&hkl) = list[..n].iter().find(|&&h| h as usize & 0xFFFF_FFFF == id) else {
+                continue;
+            };
+            let real = WinLayout { hkl };
+            let table = StaticLayout::for_server(server).unwrap();
+            for (scan, c, shift, altgr) in table.strokes() {
+                // SAFETY: no pointer arguments.
+                let vk = unsafe { MapVirtualKeyExW(u32::from(scan), MAPVK_VSC_TO_VK_EX, hkl) };
+                assert_eq!(
+                    real.char_for(vk as u8, u16::from(scan), shift, altgr),
+                    Some(c),
+                    "{c:?} (scan {scan:#04x}, shift {shift}, altgr {altgr}) on layout {id:#010x}"
+                );
+            }
+            checked.push(format!("{id:#010x}"));
+        }
+        eprintln!("checked built-in tables against: {checked:?}");
     }
 }

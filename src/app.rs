@@ -21,7 +21,7 @@ use zeroize::{Zeroize, Zeroizing};
 use crate::{
     autostart, clipboard, install,
     instance::{self, Instance, Message, Role},
-    job::{CancelToken, JobEvent, Mode, Options, Outcome},
+    job::{CancelToken, JobEvent, Mode, Options, Outcome, ServerLayout},
     settings::{self, MAX_COUNTDOWN_SECS, MAX_KEY_DELAY_MS, Settings},
     text, typing,
 };
@@ -592,10 +592,28 @@ impl AutoTyperApp {
                     })
                     .response
                     .on_hover_text(
-                        "Unicode works almost everywhere, including RDP lock screens.\n\
-                         Key presses: for VM consoles and web gateways that ignore Unicode;\n\
-                         the remote keyboard layout must match yours.",
+                        "Key presses: like a real keyboard. Works through RDP, jump servers,\n\
+                         VM consoles and web gateways. Set the server keyboard below.\n\
+                         Unicode: independent of keyboard layouts, but some targets ignore it.",
                     );
+                ui.end_row();
+
+                ui.label("Server keyboard");
+                ui.add_enabled_ui(s.mode == Mode::Scancode, |ui| {
+                    ComboBox::from_id_salt("server-layout")
+                        .selected_text(s.server_layout.label())
+                        .show_ui(ui, |ui| {
+                            for layout in ServerLayout::ALL {
+                                ui.selectable_value(&mut s.server_layout, layout, layout.label());
+                            }
+                        })
+                        .response
+                        .on_hover_text(
+                            "The keyboard layout of the machine you type into. If it differs \
+                             from this PC (e.g. UK here, India on the server), characters such \
+                             as @ \" # \\ ~ come out swapped unless this matches the server.",
+                        );
+                });
                 ui.end_row();
 
                 ui.label("Clipboard delay");

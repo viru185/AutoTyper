@@ -53,6 +53,21 @@ pub trait Layout {
     fn char_for(&self, vk: u8, scan: u16, shift: bool, altgr: bool) -> Option<char>;
 }
 
+/// A reference to a layout is a layout too (lets `&'static` tables be boxed as `dyn Layout`).
+impl<L: Layout + ?Sized> Layout for &L {
+    fn vk_for(&self, c: char) -> Option<(u8, u8)> {
+        (**self).vk_for(c)
+    }
+
+    fn scan_for(&self, vk: u8) -> u16 {
+        (**self).scan_for(vk)
+    }
+
+    fn char_for(&self, vk: u8, scan: u16, shift: bool, altgr: bool) -> Option<char> {
+        (**self).char_for(vk, scan, shift, altgr)
+    }
+}
+
 /// Plans one token. Enter and Tab are always real key presses; characters follow `mode`,
 /// and scan-code mode falls back to Unicode for characters the layout cannot type exactly.
 pub fn plan(token: Token, mode: Mode, layout: &dyn Layout) -> Stroke {

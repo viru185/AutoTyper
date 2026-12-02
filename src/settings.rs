@@ -6,7 +6,10 @@ use std::{fs, io, path::Path};
 
 use serde::{Deserialize, Serialize};
 
-use crate::{job::Mode, paths};
+use crate::{
+    job::{Mode, ServerLayout},
+    paths,
+};
 
 pub const MAX_KEY_DELAY_MS: u32 = 1000;
 pub const MAX_COUNTDOWN_SECS: u32 = 120;
@@ -22,6 +25,8 @@ pub struct Settings {
     /// Pause between keystrokes.
     pub key_delay_ms: u32,
     pub mode: Mode,
+    /// Keyboard layout of the machine receiving the key presses (key-press mode only).
+    pub server_layout: ServerLayout,
     /// Drop one trailing line break (copied passwords often end with one).
     pub trim_trailing_newline: bool,
     /// Press Enter after the text.
@@ -47,7 +52,8 @@ impl Default for Settings {
             countdown_secs: 3,
             clipboard_delay_secs: 2,
             key_delay_ms: 20,
-            mode: Mode::Unicode,
+            mode: Mode::Scancode,
+            server_layout: ServerLayout::Local,
             trim_trailing_newline: true,
             press_enter: false,
             return_focus_on_start: true,
@@ -121,11 +127,25 @@ mod tests {
     fn round_trip() {
         let s = Settings {
             key_delay_ms: 55,
-            mode: Mode::Scancode,
+            mode: Mode::Unicode,
+            server_layout: ServerLayout::Us,
             tray: true,
             ..Settings::default()
         };
         assert_eq!(Settings::from_toml(&s.to_toml()).unwrap(), s);
+    }
+
+    #[test]
+    fn key_presses_are_the_default() {
+        assert_eq!(Settings::default().mode, Mode::Scancode);
+        // A settings file from v1.0 (no server_layout) still loads.
+        let s = Settings::from_toml("mode = \"unicode\"\n").unwrap();
+        assert_eq!(
+            (s.mode, s.server_layout),
+            (Mode::Unicode, ServerLayout::Local)
+        );
+        let s = Settings::from_toml("server_layout = \"uk\"\n").unwrap();
+        assert_eq!(s.server_layout, ServerLayout::Uk);
     }
 
     #[test]
